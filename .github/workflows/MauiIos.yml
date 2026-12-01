@@ -26,10 +26,20 @@ jobs:
           fi
           xcodebuild -version
 
-      - name: .NET SDK einrichten
+      - name: .NET SDK einrichten (9 + 10)
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '9.0'
+          dotnet-version: |
+            9.0.x
+            10.0.x
+
+      - name: Pin .NET SDK 10
+        # Runner images now ship SDK 11, which rejects the net9.0 MAUI workloads as end of life
+        # (NETSDK1202, release 0.39). 0.38 was built with SDK 10.0.400; keep that band.
+        shell: bash
+        run: |
+          echo '{"sdk":{"version":"10.0.100","rollForward":"latestFeature"}}' > global.json
+          dotnet --version
   
       - name: MAUI workloads installieren
         run: dotnet workload install maui
