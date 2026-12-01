@@ -53,6 +53,13 @@ namespace piratechess_lib
         public string Initial { get; set; } = string.Empty;
         public string Color { get; set; } = string.Empty;
         public int IsInfo { get; set; }
+        /// <summary>Chessable "result" of the line: "*" for repertoire lines, the real result for model games
+        /// ("1-0", "0-1", "1/2-1/2"). Read as JsonElement so an unexpected type (number, object) does not make the
+        /// whole line unreadable; for the PGN see <see cref="PgnResult"/>.</summary>
+        public System.Text.Json.JsonElement Result { get; set; }
+        /// <summary>PGN result of the line ("1-0", "0-1", "1/2-1/2" or "*"), see <see cref="PgnGameTags.NormalizeResult"/>.</summary>
+        public string PgnResult => PgnGameTags.NormalizeResult(
+            Result.ValueKind == System.Text.Json.JsonValueKind.String ? Result.GetString() : null);
         /// <summary>Number of colliding move ids in the last <see cref="GeneratePGN"/> run (corrupt
         /// Chessable data, the last move per id wins). Above 0 the PGN may be missing real moves, so
         /// PirateChessLib.GetLine reports it instead of passing it off as a clean export.</summary>

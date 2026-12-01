@@ -390,19 +390,27 @@ namespace piratechess_lib
                                || lineColor.Equals("black", StringComparison.OrdinalIgnoreCase)
                     ? $"\n[ChessableColor \"{lineColor.ToLowerInvariant()}\"]" : "";
 
-                // The movetext ends with the RESULT marker. PGN requires it (always "*" here — a Chessable
+                // The movetext ends with the RESULT marker. PGN requires it ("*" for lines — a Chessable
                 // line is not a finished game); without it strict readers report an incomplete game, and
                 // ChessBase shows the last variation where the result belongs (reported 2026-10-09).
+                // The result comes from Chessable's "result" (model games: 1-0/0-1/1/2-1/2, lines: "*"); header
+                // and movetext marker are the same value. [PlyCount] = half-moves of the mainline: without it the
+                // "Moves" column in ChessBase 18 stayed empty (reported 2026-12-01). [SetUp "1"] belongs to every
+                // [FEN] per the PGN standard; an empty [FEN ""] (filler move for empty chapters) is left out.
+                var result = game?.Game?.PgnResult ?? "*";
+                var plyCount = PgnGameTags.CountMainlinePlies(pgn);
+                var fenTags = string.IsNullOrWhiteSpace(pgnHeader.FEN) ? ""
+                    : $"\n[SetUp \"1\"]\n[FEN \"{EscapeHeader(pgnHeader.FEN)}\"]";
                 _ = (_pgn?.Append($"""
 
                         [Event "{EscapeHeader(pgnHeader.Event)}"]
                         [Round "{pgnHeader.Round:000}.{pgnHeader.Subround:000}"]
                         [White "{EscapeHeader(pgnHeader.White)}"]
-                        [Black "{EscapeHeader(pgnHeader.Black)}"]
-                        [FEN "{EscapeHeader(pgnHeader.FEN)}"]
-                        [Result "*"]{colorTag}
+                        [Black "{EscapeHeader(pgnHeader.Black)}"]{fenTags}
+                        [Result "{result}"]
+                        [PlyCount "{plyCount}"]{colorTag}
 
-                        {pgn}*
+                        {pgn}{result}
 
 
                         """));
