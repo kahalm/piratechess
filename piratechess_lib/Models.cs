@@ -407,10 +407,14 @@ namespace piratechess_lib
             string s = (san ?? string.Empty).TrimEnd('+', '#', '!', '?');
             int backRank = game.WhoseTurn == Player.White ? 1 : 8;
 
-            if (s is "O-O" or "0-0")
-                return new Move(new Position(ChessDotNet.File.E, backRank), new Position(ChessDotNet.File.G, backRank), game.WhoseTurn);
-            if (s is "O-O-O" or "0-0-0")
-                return new Move(new Position(ChessDotNet.File.E, backRank), new Position(ChessDotNet.File.C, backRank), game.WhoseTurn);
+            // Castling only when it is LEGAL here: unchecked, "13...O-O-O" from an author's sentence became a
+            // variation although the knight on e6 covers d8 — an illegal move in the PGN (Giri's Najdorf).
+            if (s is "O-O" or "0-0" or "O-O-O" or "0-0-0")
+            {
+                var castle = new Move(new Position(ChessDotNet.File.E, backRank),
+                    new Position(s.Length > 3 ? ChessDotNet.File.C : ChessDotNet.File.G, backRank), game.WhoseTurn);
+                return game.IsValidMove(castle) ? castle : null;
+            }
 
             char? promo = null;
             int eqIdx = s.IndexOf('=');
@@ -427,12 +431,18 @@ namespace piratechess_lib
             bool isPawn = !char.IsUpper(s[0]);
             if (isPawn)
             {
-                char? srcFile = s.Length >= 4 ? s[0] : (char?)null;
+                // Origin file of the pawn: the one named for a capture ("exd5", "ed5"), otherwise the target
+                // file. Before, without a file EVERY pawn reaching the target square matched — "d5" also
+                // matched the capture e4xd5. A word from Chessable's comment ("…, then take on d5 with the
+                // queen") thus became a variation move, but was written raw as "d5": an illegal move for
+                // every reader, the game broke off there (reported 2026-12-01, Giri's French, 44 lines).
+                char? srcFile = s.Length >= 3 ? s[0] : (char?)null;
+                char originFile = srcFile ?? char.ToLower(s[^2]);
                 foreach (var vm in validMoves)
                 {
                     if (vm.NewPosition.File != destFile || vm.NewPosition.Rank != destRank) continue;
                     if (game.GetPieceAt(vm.OriginalPosition) is not Pawn) continue;
-                    if (srcFile.HasValue && char.ToLower(vm.OriginalPosition.File.ToString()[0]) != srcFile.Value) continue;
+                    if (char.ToLower(vm.OriginalPosition.File.ToString()[0]) != originFile) continue;
                     return promo.HasValue
                         ? new Move(vm.OriginalPosition, vm.NewPosition, game.WhoseTurn, promo.Value)
                         : vm;
@@ -731,8 +741,17 @@ namespace piratechess_lib
 
                 if (built == null)
                 {
+                    // The text goes to the main line position its move number points at — that is where its
+                    // playable siblings of the same sentence sit ("… 3...Nf6 … 3...Be7 … we should just play
+                    // the trusted" + "3...c5, then take on d5 with the queen"). At the parent move the end of
+                    // the sentence would come BEFORE its beginning. If the parent itself fits, or no position
+                    // of the line does, it stays at the parent move (-1).
+                    int textAnchor = -1;
+                    if (!parentFits)
+                        for (int a = 0; a < anchorFens.Count; a++)
+                            if (FenHasOrder(anchorFens[a], ord!.Value)) { textAnchor = a; break; }
                     string rawText = PlainTextOf(cluster);
-                    if (rawText != "") entries.Add((-1, null, $"{{{rawText}}}"));
+                    if (rawText != "") entries.Add((textAnchor, null, $"{{{rawText}}}"));
                     continue;
                 }
 
